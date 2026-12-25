@@ -1,0 +1,8 @@
+{
+  "name": "zenii-white-rose-garden",
+  "private": true,
+  "description": "A moonlit floating heart-shaped white rose garden made for Zenii, where roses shimmer under the moon, butterflies flutter above, and petals lift into her portrait.",
+  "scripts": {
+    "start": "npx --yes serve -l 5173 ."
+  }
+}

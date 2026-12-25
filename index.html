@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>White Rose Garden · for Zenii</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%2302040c'/><circle cx='32' cy='32' r='16' fill='%23ffffff' opacity='0.9'/><circle cx='32' cy='32' r='9' fill='%23f5ead6'/><circle cx='32' cy='32' r='4' fill='%23ffffff'/></svg>">
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #02040b;
+    overflow: hidden;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  #ui {
+    position: fixed;
+    left: 16px;
+    top: 16px;
+    z-index: 3;
+    display: flex;
+    gap: 8px;
+  }
+  button, label {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f4f2ee;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  }
+  button:hover, label:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.45);
+    transform: translateY(-1px);
+  }
+  input { display: none; }
+  #title {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 2;
+    pointer-events: none;
+    text-align: center;
+    padding: 8px 22px 10px;
+    border-radius: 999px;
+    background: rgba(2, 4, 12, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: rgba(255, 252, 245, 0.96);
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    font-size: clamp(16px, 2.2vw, 23px);
+    letter-spacing: 0.08em;
+    text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8), 0 0 16px rgba(255, 255, 255, 0.35);
+    opacity: 0;
+    transition: opacity 2.0s ease;
+  }
+  #title.visible { opacity: 1; }
+  #subtitle {
+    display: block;
+    margin-top: 3px;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-style: normal;
+    font-size: 10px;
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    color: rgba(235, 240, 250, 0.84);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  }
+</style>
+<script type="importmap">{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}</script>
+</head>
+<body>
+<div id="ui">
+  <button id="replay">Play again</button>
+  <label>Change photo<input id="photo" type="file" accept="image/*"></label>
+</div>
+<div id="title">
+  For Zenii
+  <span id="subtitle">a garden of white roses</span>
+</div>
+<script type="module">
+// A moonlit floating white rose garden made for Zenii.
+// Inspired by Argupta99/creative-code-reels (floating-flower-garden).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+// ---------------------------------------------------------------- settings
+const DEFAULT_PHOTO = './zenii.jpg';
+const FLOWERS = 3600;                 // white roses inside the heart
+const MEADOW = 2600;                  // softer white roses around the heart
+const HEART_SIZE = 5.2;               // heart scale
+const BLINK_SPEED = 2.1;              // gentle fairy-light shimmer speed
+const BUTTERFLIES = 64;
+const FALLING_PETALS = 180;           // drifting white rose petals in the night air
+const ROSE_COLOURS = ['#ffffff', '#fdfbf6', '#f2efe8', '#eaf1fa', '#faf3f5', '#fff8e9'];
+const RIM_COLOUR = '#ffffff';         // bright luminous white rose heart border
+const BUTTERFLY_COLOURS = ['#ffffff', '#f5f2ea', '#dce8ff', '#fff7e0', '#f6eef2'];
+const SPIRAL_TIME = 7;                // seconds for the camera spiral intro
+const REVEAL_TIME = 3.2;              // seconds for petals to gather into the portrait
+const PHOTO_PETALS = 20000;           // dense rose petals so Zenii's portrait is crisp
+
+// ---------------------------------------------------------------- scene
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040c);
+scene.fog = new THREE.FogExp2(0x02040c, 0.032);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 320);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enabled = false;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.38, 0.45, 0.8));
+composer.addPass(new OutputPass());
+
+// ---------------------------------------------------------------- ground, stars & moon
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(65, 64),
+  new THREE.MeshBasicMaterial({ color: 0x040709 })
+);
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+{
+  // Night sky stars
+  const p = [];
+  for (let i = 0; i < 3200; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(125);
+    v.y = Math.abs(v.y) + 5;
+    p.push(v.x, v.y, v.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xf4f7ff, size: 0.34, fog: false })));
+
+  // Moon with soft halo
+  const moonGroup = new THREE.Group();
+  moonGroup.position.set(28, 28, -92);
+  const haloCanvas = document.createElement('canvas');
+  haloCanvas.width = haloCanvas.height = 256;
+  const hx = haloCanvas.getContext('2d');
+  const hg = hx.createRadialGradient(128, 128, 14, 128, 128, 128);
+  hg.addColorStop(0, 'rgba(255, 252, 240, 0.42)');
+  hg.addColorStop(0.28, 'rgba(220, 232, 255, 0.16)');
+  hg.addColorStop(0.62, 'rgba(210, 224, 250, 0.04)');
+  hg.addColorStop(1, 'rgba(210, 224, 250, 0)');
+  hx.fillStyle = hg;
+  hx.fillRect(0, 0, 256, 256);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(haloCanvas),
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false
+  }));
+  halo.scale.set(28, 28, 1);
+  moonGroup.add(halo);
+
+  const moon = new THREE.Mesh(
+    new THREE.CircleGeometry(4.2, 48),
+    new THREE.MeshBasicMaterial({ color: 0xfffaf0, fog: false })
+  );
+  moonGroup.add(moon);
+  moonGroup.lookAt(0, 0, 0);
+  scene.add(moonGroup);
+}
+
+// ---------------------------------------------------------------- procedural white rose textures
+function drawRosePetal(ctx, radiusX, radiusY, offsetY, innerColor, outerColor, alpha = 0.94) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createRadialGradient(0, -offsetY * 0.45, 2, 0, -offsetY, radiusY * 1.15);
+  grad.addColorStop(0, innerColor);
+  grad.addColorStop(0.65, outerColor);
+  grad.addColorStop(1, 'rgba(255,255,255,0.12)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(0, -offsetY, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function roseAtlasTexture() {
+  // 2x2 atlas of 4 distinct white rose blooms (tinted softly in the shader)
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const x = c.getContext('2d');
+
+  const variants = [
+    // [outerCount, midCount, innerCount, rotationOffset, centerHue]
+    [7, 6, 5, 0.0, '#f4e6c9'],
+    [9, 7, 5, 0.25, '#efe2cc'],
+    [6, 5, 4, 0.4, '#f7ece6'],
+    [8, 6, 4, 0.15, '#e8edf2']
+  ];
+
+  variants.forEach(([outerN, midN, innerN, rotOff, centerTint], idx) => {
+    const cx = (idx % 2) * 256 + 128;
+    const cy = Math.floor(idx / 2) * 256 + 128;
+
+    // Soft outer ambient glow
+    const bg = x.createRadialGradient(cx, cy, 10, cx, cy, 118);
+    bg.addColorStop(0, 'rgba(255,255,255,0.32)');
+    bg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = bg;
+    x.beginPath();
+    x.arc(cx, cy, 118, 0, Math.PI * 2);
+    x.fill();
+
+    // Outer guard petals
+    for (let k = 0; k < outerN; k++) {
+      x.save();
+      x.translate(cx, cy);
+      x.rotate(rotOff + (k / outerN) * Math.PI * 2);
+      drawRosePetal(x, 44, 42, 54, 'rgba(235,232,226,0.92)', '#ffffff', 0.88);
+      x.restore();
+    }
+
+    // Middle cupped petals
+    for (let k = 0; k < midN; k++) {
+      x.save();
+      x.translate(cx, cy);
+      x.rotate(rotOff + 0.38 + (k / midN) * Math.PI * 2);
+      drawRosePetal(x, 34, 32, 34, 'rgba(226,220,210,0.95)', '#fefdfb', 0.94);
+      x.restore();
+    }
+
+    // Inner spiral petals
+    for (let k = 0; k < innerN; k++) {
+      x.save();
+      x.translate(cx, cy);
+      x.rotate(rotOff + 0.8 + (k / innerN) * Math.PI * 2);
+      drawRosePetal(x, 22, 20, 18, centerTint, '#ffffff', 0.98);
+      x.restore();
+    }
+
+    // Delicate spiral bud core
+    const cg = x.createRadialGradient(cx, cy, 2, cx, cy, 22);
+    cg.addColorStop(0, centerTint);
+    cg.addColorStop(0.55, '#fffdf9');
+    cg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = cg;
+    x.beginPath();
+    x.arc(cx, cy, 22, 0, Math.PI * 2);
+    x.fill();
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function petalTexture() {
+  // Single delicate soft-edged rose petal for drifting petals & portrait mosaic
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.translate(64, 68);
+  const g = x.createRadialGradient(0, -10, 4, 0, 0, 56);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.7, 'rgba(252,250,245,0.9)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.beginPath();
+  x.moveTo(0, 44);
+  x.bezierCurveTo(-48, 22, -52, -36, -16, -46);
+  x.quadraticCurveTo(0, -34, 16, -46);
+  x.bezierCurveTo(52, -36, 48, 22, 0, 44);
+  x.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function butterflyTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(64, 64, 4, 64, 64, 60);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(1, 'rgba(240,245,255,0.22)');
+  x.fillStyle = g;
+  for (const s of [-1, 1]) {
+    x.beginPath(); x.ellipse(64 + s * 28, 46, 26, 30, s * 0.5, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.ellipse(64 + s * 22, 86, 18, 22, -s * 0.4, 0, Math.PI * 2); x.fill();
+  }
+  x.fillStyle = 'rgba(200,205,215,0.85)';
+  x.fillRect(62, 36, 4, 60);
+  return new THREE.CanvasTexture(c);
+}
+
+// ---------------------------------------------------------------- the heart white rose garden
+const heart = (t) => [
+  16 * Math.sin(t) ** 3,
+  -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))
+];
+const RIM = [];
+for (let i = 0; i < 220; i++) {
+  const [x, z] = heart((i / 220) * Math.PI * 2);
+  RIM.push([(x * HEART_SIZE) / 16, (z * HEART_SIZE) / 16]);
+}
+function inHeart(x, z) {
+  let inside = false;
+  for (let i = 0, j = RIM.length - 1; i < RIM.length; j = i++) {
+    const [xi, zi] = RIM[i], [xj, zj] = RIM[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const pos = [], col = [], dat = [];
+function addRose(x, y, z, colour, size, rim) {
+  const c = new THREE.Color(colour);
+  pos.push(x, y, z);
+  col.push(c.r, c.g, c.b);
+  dat.push(size, Math.floor(Math.random() * 4), Math.random(), rim);
+}
+
+// Bright luminous border of white roses
+for (let i = 0; i < 460; i++) {
+  const [hx, hz] = heart((i / 460) * Math.PI * 2);
+  const s = HEART_SIZE / 16;
+  addRose(
+    hx * s + (Math.random() - 0.5) * 0.18,
+    0.32,
+    hz * s + (Math.random() - 0.5) * 0.18,
+    RIM_COLOUR,
+    0.58 + Math.random() * 0.12,
+    1
+  );
+}
+// Lush bed of white, ivory, pearl & champagne roses inside the heart
+for (let n = 0; n < FLOWERS;) {
+  const x = (Math.random() - 0.5) * HEART_SIZE * 2.2;
+  const z = (Math.random() - 0.5) * HEART_SIZE * 2.2;
+  if (!inHeart(x, z)) continue;
+  n++;
+  addRose(
+    x,
+    0.15 + Math.random() * 0.3,
+    z,
+    ROSE_COLOURS[n % ROSE_COLOURS.length],
+    0.36 + Math.random() * 0.24,
+    0
+  );
+}
+// Moonlit meadow of dimmer white roses around the heart
+for (let n = 0; n < MEADOW;) {
+  const a = Math.random() * Math.PI * 2;
+  const r = HEART_SIZE * 1.28 + Math.random() * 21;
+  const x = Math.cos(a) * r;
+  const z = Math.sin(a) * r;
+  if (inHeart(x, z)) continue;
+  n++;
+  addRose(
+    x,
+    0.14 + Math.random() * 0.2,
+    z,
+    ROSE_COLOURS[n % ROSE_COLOURS.length],
+    0.32 + Math.random() * 0.18,
+    -1
+  );
+}
+
+const U = {
+  uTime: { value: 0 },
+  uTex: { value: roseAtlasTexture() },
+  uPetalTex: { value: petalTexture() },
+  uScale: { value: innerHeight * 1.2 * renderer.getPixelRatio() }
+};
+
+const fg = new THREE.BufferGeometry();
+fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+fg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+fg.setAttribute('aDat', new THREE.Float32BufferAttribute(dat, 4));
+
+const roses = new THREE.Points(fg, new THREE.ShaderMaterial({
+  uniforms: U,
+  vertexColors: true,
+  transparent: true,
+  depthWrite: false,
+  vertexShader: `
+    attribute vec4 aDat;
+    uniform float uTime, uScale;
+    varying vec3 vCol;
+    varying vec2 vCell;
+    varying float vB;
+    float hash(float n) { return fract(sin(n) * 43758.5453); }
+    void main() {
+      vec3 p = position;
+      // Gentle night breeze sway
+      p.x += sin(uTime * 0.7 + aDat.z * 25.0) * 0.04;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = min(aDat.x * uScale / -mv.z, 76.0);
+      float slot = floor(uTime * ${BLINK_SPEED.toFixed(1)} * (0.65 + aDat.z) + aDat.z * 50.0);
+      float on = step(0.4, hash(slot * 13.1 + aDat.z * 91.7));
+      float pulse = 0.78 + 0.22 * sin(uTime * 1.8 + aDat.z * 40.0);
+      float rim = step(0.5, aDat.w);
+      float innerB = (0.14 + 0.74 * on) * pulse;
+      float rimB = 0.88 + 0.16 * sin(uTime * 2.6 + aDat.z * 18.0);
+      vB = mix(innerB, rimB, rim) * (aDat.w < -0.5 ? 0.52 : 1.0);
+      vCol = color;
+      vCell = vec2(mod(aDat.y, 2.0), floor(aDat.y / 2.0));
+    }`,
+  fragmentShader: `
+    uniform sampler2D uTex;
+    varying vec3 vCol;
+    varying vec2 vCell;
+    varying float vB;
+    void main() {
+      vec2 uv = (vCell + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)) / 2.0;
+      vec4 t = texture2D(uTex, uv);
+      if (t.a < 0.06) discard;
+      gl_FragColor = vec4(vCol * t.rgb * vB, t.a);
+    }`
+}));
+scene.add(roses);
+
+// ---------------------------------------------------------------- gently drifting white rose petals
+const driftGeo = new THREE.BufferGeometry();
+const driftPos = [], driftData = [];
+for (let i = 0; i < FALLING_PETALS; i++) {
+  driftPos.push(
+    (Math.random() - 0.5) * 24,
+    0.8 + Math.random() * 14,
+    (Math.random() - 0.5) * 24
+  );
+  driftData.push(
+    0.22 + Math.random() * 0.38,  // fall speed
+    Math.random() * Math.PI * 2,  // sway phase
+    0.09 + Math.random() * 0.11   // petal size
+  );
+}
+driftGeo.setAttribute('position', new THREE.Float32BufferAttribute(driftPos, 3));
+driftGeo.setAttribute('aDrift', new THREE.Float32BufferAttribute(driftData, 3));
+const driftingPetals = new THREE.Points(driftGeo, new THREE.ShaderMaterial({
+  uniforms: U,
+  transparent: true,
+  depthWrite: false,
+  vertexShader: `
+    attribute vec3 aDrift;
+    uniform float uTime, uScale;
+    varying float vAlpha;
+    varying float vRot;
+    void main() {
+      vec3 p = position;
+      float h = 15.0;
+      p.y = mod(p.y - uTime * aDrift.x, h) + 0.4;
+      p.x += sin(uTime * 0.7 + aDrift.y) * 0.9;
+      p.z += cos(uTime * 0.55 + aDrift.y * 1.3) * 0.9;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = min(aDrift.z * uScale / -mv.z, 16.0);
+      vAlpha = smoothstep(0.4, 2.2, p.y) * smoothstep(15.4, 12.0, p.y) * 0.58;
+      vRot = uTime * (0.4 + aDrift.x * 0.5) + aDrift.y;
+    }`,
+  fragmentShader: `
+    uniform sampler2D uPetalTex;
+    varying float vAlpha;
+    varying float vRot;
+    void main() {
+      vec2 uv = gl_PointCoord - 0.5;
+      float c = cos(vRot), s = sin(vRot);
+      uv = vec2(uv.x * c - uv.y * s, uv.x * s + uv.y * c) + 0.5;
+      vec4 t = texture2D(uPetalTex, uv);
+      if (t.a < 0.05) discard;
+      gl_FragColor = vec4(vec3(1.0, 0.99, 0.96) * t.rgb, t.a * vAlpha);
+    }`
+}));
+scene.add(driftingPetals);
+
+// ---------------------------------------------------------------- moonlit butterflies
+const bf = [];
+const bTex = butterflyTexture();
+for (let i = 0; i < BUTTERFLIES; i++) {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: bTex,
+    color: BUTTERFLY_COLOURS[i % BUTTERFLY_COLOURS.length],
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  }));
+  m.userData = {
+    r: 1.1 + Math.random() * (HEART_SIZE + 0.6),
+    a: Math.random() * Math.PI * 2,
+    h: 1.3 + Math.random() * 1.6,
+    sp: 0.18 + Math.random() * 0.36,
+    f: 11 + Math.random() * 8
+  };
+  scene.add(m);
+  bf.push(m);
+}
+
+// ---------------------------------------------------------------- white rose petals floating into Zenii's portrait
+let petals = null;
+const titleEl = document.getElementById('title');
+
+function buildPicture(img) {
+  if (petals) {
+    scene.remove(petals);
+    petals.geometry.dispose();
+    petals.material.dispose();
+  }
+  const c = document.createElement('canvas');
+  const W = 180;
+  const H = Math.round((W * img.height) / img.width);
+  const PIC = 6.2;
+  c.width = W;
+  c.height = H;
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0, W, H);
+  const px = x.getImageData(0, 0, W, H).data;
+
+  const p = [], from = [], cl = [], d = [];
+  let count = 0;
+  let attempts = 0;
+  const maxAttempts = PHOTO_PETALS * 3;
+
+  while (count < PHOTO_PETALS && attempts < maxAttempts) {
+    attempts++;
+    const u = Math.random();
+    const v = Math.random();
+
+    // Soft elliptical portrait vignette so Zenii floats gracefully in the night sky
+    const dx = (u - 0.5) / 0.49;
+    const dy = (v - 0.47) / 0.51;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > 1.0) continue;
+    const edgeFade = dist < 0.72 ? 1.0 : 1.0 - (dist - 0.72) / 0.28;
+    if (Math.random() > edgeFade * edgeFade) continue;
+
+    const ix = Math.floor(u * W);
+    const iy = Math.floor(v * H);
+    const i = (iy * W + ix) * 4;
+    const r = px[i] / 255;
+    const g = px[i + 1] / 255;
+    const b = px[i + 2] / 255;
+    const lum = (r + g + b) / 3;
+    if (lum < 0.05) continue;
+
+    // Slight blend toward warm pearl keeps the white-rose aesthetic while preserving her exact features
+    const pr = Math.min(1, r * 0.94 + 0.03);
+    const pg = Math.min(1, g * 0.94 + 0.028);
+    const pb = Math.min(1, b * 0.94 + 0.025);
+
+    p.push((u - 0.5) * PIC * (W / H), 1.15 + (1 - v) * PIC, 0);
+    // Lift off from random spots across the heart garden
+    const ha = Math.random() * Math.PI * 2;
+    const [hx, hz] = heart(ha);
+    const spread = 0.25 + Math.random() * 0.85;
+    from.push((hx * HEART_SIZE / 16) * spread, 0.3, (hz * HEART_SIZE / 16) * spread);
+
+    cl.push(pr, pg, pb);
+    d.push(0.072 + lum * 0.036, Math.floor(Math.random() * 4), Math.random(), edgeFade);
+    count++;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  geo.setAttribute('aFrom', new THREE.Float32BufferAttribute(from, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+  geo.setAttribute('aDat', new THREE.Float32BufferAttribute(d, 4));
+
+  petals = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: { ...U, uGo: { value: 0 } },
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute vec3 aFrom;
+      attribute vec4 aDat;
+      uniform float uTime, uScale, uGo;
+      varying vec3 vCol;
+      varying vec2 vCell;
+      varying float vFade;
+      void main() {
+        float w = smoothstep(aDat.z * 0.45, aDat.z * 0.45 + 0.55, uGo);
+        float arc = sin(w * 3.14159265) * (2.6 + aDat.z * 2.0);
+        vec3 P = mix(aFrom + vec3(0.0, arc, 0.0), position, w * w);
+        // Gentle swirl on lift-off + silk ripple once formed
+        float swirl = (1.0 - w) * w * 1.4;
+        P.x += sin(aDat.z * 30.0 + uTime * 1.5) * swirl;
+        P.z += sin(position.x * 1.1 - uTime * 1.8) * 0.18 * w;
+        vec4 mv = modelViewMatrix * vec4(P, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = min(aDat.x * uScale / -mv.z, 26.0);
+        vCol = color;
+        vCell = vec2(mod(aDat.y, 2.0), floor(aDat.y / 2.0));
+        vFade = aDat.w;
+      }`,
+    fragmentShader: `
+      uniform sampler2D uTex;
+      varying vec3 vCol;
+      varying vec2 vCell;
+      varying float vFade;
+      void main() {
+        vec2 uv = (vCell + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)) / 2.0;
+        vec4 t = texture2D(uTex, uv);
+        if (t.a < 0.06) discard;
+        gl_FragColor = vec4(vCol * t.rgb * 0.88, t.a * mix(0.7, 1.0, vFade));
+      }`
+  }));
+
+  scene.add(petals);
+  start = performance.now();
+  controls.enabled = false;
+  titleEl.classList.remove('visible');
+}
+
+// Auto-load Zenii's portrait
+{
+  const img = new Image();
+  img.onload = () => buildPicture(img);
+  img.onerror = () => console.warn('Could not load default portrait:', DEFAULT_PHOTO);
+  img.src = DEFAULT_PHOTO;
+}
+
+document.getElementById('photo').onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => buildPicture(img);
+  img.src = URL.createObjectURL(f);
+};
+
+// ---------------------------------------------------------------- camera spiral intro & loop
+let start = performance.now();
+document.getElementById('replay').onclick = () => {
+  start = performance.now();
+  controls.enabled = false;
+  titleEl.classList.remove('visible');
+};
+
+function cameraAt(t) {
+  const k = Math.min(t / SPIRAL_TIME, 1);
+  const e = 1 - (1 - k) ** 2.2;
+  const a = -Math.PI * 2 * (1 - e);
+  const r = 1.2 + 9.2 * e;
+  const h = 1.4 + 34 * (1 - e) ** 1.5;
+  camera.position.set(Math.sin(a) * r, h, Math.cos(a) * r);
+  camera.lookAt(0, 0.45 * e, 0);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  U.uScale.value = innerHeight * 1.2 * renderer.getPixelRatio();
+});
+
+renderer.setAnimationLoop(() => {
+  const t = (performance.now() - start) / 1000;
+  const T = performance.now() / 1000;
+  U.uTime.value = T;
+
+  const END = SPIRAL_TIME + (petals ? REVEAL_TIME : 0);
+  if (t < SPIRAL_TIME) {
+    cameraAt(t);
+  } else if (t < END) {
+    cameraAt(SPIRAL_TIME);
+    const k = (t - SPIRAL_TIME) / REVEAL_TIME;
+    const e = k * k * (3 - 2 * k);
+    camera.position.lerp(new THREE.Vector3(0, 4.2, 11.4), e);
+    camera.lookAt(0, 0.45 + 3.75 * e, 0);
+  } else if (!controls.enabled) {
+    if (petals) {
+      camera.position.set(0, 4.2, 11.4);
+      controls.target.set(0, 4.2, 0);
+    } else {
+      controls.target.set(0, 0.45, 0);
+    }
+    controls.enabled = true;
+    titleEl.classList.add('visible');
+  }
+
+  if (petals) {
+    petals.material.uniforms.uGo.value = Math.min(1, Math.max(0, (t - SPIRAL_TIME) / REVEAL_TIME));
+  }
+
+  for (const b of bf) {
+    const u = b.userData;
+    const a = u.a + T * u.sp;
+    b.position.set(
+      Math.cos(a) * u.r,
+      u.h + Math.sin(T * 1.3 + u.a) * 0.22,
+      Math.sin(a) * u.r
+    );
+    const flap = 0.35 + 0.65 * Math.abs(Math.sin(T * u.f));
+    b.scale.set(0.35 * flap, 0.3, 1);
+  }
+
+  controls.update();
+  composer.render();
+});
+</script>
+</body>
+</html>
