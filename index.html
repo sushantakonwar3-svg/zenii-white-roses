@@ -547,11 +547,11 @@ function buildPicture(img) {
     const v = Math.random();
 
     // Soft elliptical portrait vignette so Zenii floats gracefully in the night sky
-    const dx = (u - 0.5) / 0.49;
-    const dy = (v - 0.47) / 0.51;
+    const dx = (u - 0.5) / 0.44;
+    const dy = (v - 0.52) / 0.46;
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (dist > 1.0) continue;
-    const edgeFade = dist < 0.72 ? 1.0 : 1.0 - (dist - 0.72) / 0.28;
+    const edgeFade = dist < 0.7 ? 1.0 : 1.0 - (dist - 0.7) / 0.3;
     if (Math.random() > edgeFade * edgeFade) continue;
 
     const ix = Math.floor(u * W);
@@ -568,7 +568,7 @@ function buildPicture(img) {
     const pg = Math.min(1, g * 0.94 + 0.028);
     const pb = Math.min(1, b * 0.94 + 0.025);
 
-    p.push((u - 0.5) * PIC * (W / H), 1.15 + (1 - v) * PIC, 0);
+    p.push((u - 0.5) * PIC * (W / H), 1.85 + (1 - v) * PIC, 0);
     // Lift off from random spots across the heart garden
     const ha = Math.random() * Math.PI * 2;
     const [hx, hz] = heart(ha);
@@ -625,6 +625,7 @@ function buildPicture(img) {
         gl_FragColor = vec4(vCol * t.rgb * 0.88, t.a * mix(0.7, 1.0, vFade));
       }`
   }));
+  petals.renderOrder = 2;
 
   scene.add(petals);
   start = performance.now();
@@ -686,12 +687,12 @@ renderer.setAnimationLoop(() => {
     cameraAt(SPIRAL_TIME);
     const k = (t - SPIRAL_TIME) / REVEAL_TIME;
     const e = k * k * (3 - 2 * k);
-    camera.position.lerp(new THREE.Vector3(0, 4.2, 11.4), e);
-    camera.lookAt(0, 0.45 + 3.75 * e, 0);
+    camera.position.lerp(new THREE.Vector3(0, 4.4, 12.2), e);
+    camera.lookAt(0, 0.45 + 3.95 * e, 0);
   } else if (!controls.enabled) {
     if (petals) {
-      camera.position.set(0, 4.2, 11.4);
-      controls.target.set(0, 4.2, 0);
+      camera.position.set(0, 4.4, 12.2);
+      controls.target.set(0, 4.4, 0);
     } else {
       controls.target.set(0, 0.45, 0);
     }
